@@ -1,0 +1,3 @@
+name: agda-fermat
+include: src
+depend: standard-library-2.4 agda-linear-algebra agda-polynomial-algebra
