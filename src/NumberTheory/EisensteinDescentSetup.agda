@@ -20,9 +20,7 @@
 --     3 ∤ c then 3 divides one of a, a − c, a − c − d for d ≡ c
 --     (`three-ways-d`); `one-of-three` applies this to q₀, q₁, q₂.
 --
--- The integer identities `cube-minus`, `triple-law`, `shift-law`,
--- `omega-law` are proved by `solve-∀` (four small ring identities over ℤ);
--- all identities in ℤ[ω] are proved by explicit equational reasoning.
+-- All identities in ℤ[ω] are proved by explicit equational reasoning.
 --
 -- Reference: K. Ireland and M. Rosen, "A Classical Introduction to Modern
 -- Number Theory", 2nd ed., Chapter 17 (Fermat's equation for exponent 3;
@@ -37,7 +35,6 @@ open import Algebra using (CommutativeRing)
 open import Data.Empty using (⊥; ⊥-elim)
 open import Data.Integer.Base as ℤ using (ℤ; +_; -_; _+_; _-_; _*_)
 import Data.Integer.Properties as ℤP
-open import Data.Integer.Tactic.RingSolver using (solve-∀)
 import Data.Integer.Divisibility.Signed as S
 import Data.Nat.Base as ℕ
 import Data.Nat.Divisibility as ℕD
