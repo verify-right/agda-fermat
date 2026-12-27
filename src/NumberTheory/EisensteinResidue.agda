@@ -20,7 +20,8 @@
 --
 -- "Mod 3" in ℤ[ω] means both coordinates are divisible by 3 (`Div3`).
 -- All statements are proved constructively.  The coordinate identities
--- are ring identities in ℤ, proved by the integer ring solver.
+-- are ring identities in ℤ, proved by explicit equational reasoning from
+-- the commutative ring laws of the standard library (no solver).
 --
 -- Reference: K. Ireland and M. Rosen, "A Classical Introduction to Modern
 -- Number Theory", 2nd ed., Chapter 14 and Chapter 17 (the case n = 3
@@ -35,7 +36,6 @@ open import Data.Empty using (⊥-elim)
 open import Data.Integer.Base as ℤ using (ℤ; +_; -_; _+_; _-_; _*_; ∣_∣)
 import Data.Integer.Properties as ℤP
 import Data.Integer.DivMod as ℤD
-open import Data.Integer.Tactic.RingSolver using (solve-∀)
 import Data.Integer.Divisibility.Signed as S
 import Data.Nat.Base as ℕ
 import Data.Nat.Divisibility as ℕD
@@ -44,9 +44,80 @@ open import Data.Product.Base using (Σ; _×_; _,_)
 open import Data.Sum.Base as Sum using (_⊎_; inj₁; inj₂)
 open import Relation.Binary.PropositionalEquality
 import Relation.Nullary.Decidable as Dec
+import NumberTheory.CubeAlgebra as CA
 
 open import NumberTheory.EisensteinDivision using (module E)
 open E using (Q; _+ω_; re; im; _⊗_; _⊕_; ⊖_)
+
+------------------------------------------------------------------------
+-- Small ring identities in ℤ
+
+private
+  open ≡-Reasoning
+
+  neg1ʳ : ∀ x → x * (- + 1) ≡ - x
+  neg1ʳ x = trans (ℤP.*-comm x (- + 1)) (ℤP.-1*i≡-i x)
+
+  -- (a − k) + k = a
+  sub-add : ∀ a k → (a - k) + k ≡ a
+  sub-add a k = trans (ℤP.+-assoc a (- k) k)
+    (trans (cong (_+_ a) (ℤP.+-inverseˡ k)) (ℤP.+-identityʳ a))
+
+  -- (a − X) + (X + c) = a + c
+  cancel-mid′ : ∀ a X c → (a + - X) + (X + c) ≡ a + c
+  cancel-mid′ a X c = trans (cong (_+_ (a + - X)) (ℤP.+-comm X c)) (CA.cancel-mid a c X)
+
+  -- (y + p) + (−p + w) = y + w
+  cancel-pos : ∀ y p w → (y + p) + (- p + w) ≡ y + w
+  cancel-pos y p w = begin
+    (y + p) + (- p + w) ≡⟨ ℤP.+-assoc y p (- p + w) ⟩
+    y + (p + (- p + w)) ≡⟨ cong (_+_ y) (sym (ℤP.+-assoc p (- p) w)) ⟩
+    y + ((p + - p) + w) ≡⟨ cong (λ z → y + (z + w)) (ℤP.+-inverseʳ p) ⟩
+    y + (+ 0 + w) ≡⟨ cong (_+_ y) (ℤP.+-identityˡ w) ⟩
+    y + w ∎
+
+  -- (x + z) + y = (x + y) + z
+  swapʳ : ∀ x y z → (x + y) + z ≡ (x + z) + y
+  swapʳ x y z = trans (ℤP.+-assoc x y z)
+    (trans (cong (_+_ x) (ℤP.+-comm y z)) (sym (ℤP.+-assoc x z y)))
+
+  -- (x + (y + z)) + w = (x + z) + (y + w)
+  regroup : ∀ x y z w → (x + (y + z)) + w ≡ (x + z) + (y + w)
+  regroup x y z w = begin
+    (x + (y + z)) + w ≡⟨ ℤP.+-assoc x (y + z) w ⟩
+    x + ((y + z) + w) ≡⟨ cong (_+_ x) (ℤP.+-assoc y z w) ⟩
+    x + (y + (z + w)) ≡⟨ cong (_+_ x) (CA.+-swap y z w) ⟩
+    x + (z + (y + w)) ≡⟨ sym (ℤP.+-assoc x z (y + w)) ⟩
+    (x + z) + (y + w) ∎
+
+  -- (u + v) + ((u + v) + (u + v)) = (u + (u + u)) + (v + (v + v))
+  triple-add : ∀ u v → (u + v) + ((u + v) + (u + v)) ≡ (u + (u + u)) + (v + (v + v))
+  triple-add u v = trans (cong (_+_ (u + v)) (CA.interchange u v u v)) (CA.interchange u v (u + u) (v + v))
+
+  twice : ∀ a → + 2 * a ≡ a + a
+  twice a = trans (ℤP.*-distribʳ-+ a (+ 1) (+ 1)) (cong₂ _+_ (ℤP.*-identityˡ a) (ℤP.*-identityˡ a))
+
+  neg-sub : ∀ a k → - (a - k) ≡ - a + k
+  neg-sub a k = trans (ℤP.neg-distrib-+ a (- k)) (cong (_+_ (- a)) (ℤP.neg-involutive k))
+
+  expand : ∀ a b c d → (a + b) * (c + d) ≡ (a * c + b * c) + (a * d + b * d)
+  expand a b c d = trans (ℤP.*-distribˡ-+ (a + b) c d)
+    (cong₂ _+_ (ℤP.*-distribʳ-+ c a b) (ℤP.*-distribʳ-+ d a b))
+
+  -- ρ(xy) in the monomials X = aa′, Y = ab′, Z = ba′, P = bb′
+  ρ⊗-core : ∀ X Y Z P → (X + - P) + ((Y + Z) + - P) ≡ ((X + Z) + (Y + P)) + - (P * + 3)
+  ρ⊗-core X Y Z P = begin
+    (X + N) + ((Y + Z) + N) ≡⟨ CA.interchange X N (Y + Z) N ⟩
+    (X + (Y + Z)) + (N + N) ≡⟨ regroup X Y Z (N + N) ⟩
+    (X + Z) + (Y + (N + N)) ≡⟨ cong (_+_ (X + Z)) (sym (cancel-pos Y P (N + N))) ⟩
+    (X + Z) + ((Y + P) + (N + (N + N))) ≡⟨ sym (ℤP.+-assoc (X + Z) (Y + P) (N + (N + N))) ⟩
+    ((X + Z) + (Y + P)) + (N + (N + N)) ≡⟨ cong (_+_ ((X + Z) + (Y + P))) (sym neg3) ⟩
+    ((X + Z) + (Y + P)) + - (P * + 3) ∎
+    where
+    N = - P
+    neg3 : - (P * + 3) ≡ N + (N + N)
+    neg3 = trans (cong -_ (sym (CA.triple P)))
+      (trans (ℤP.neg-distrib-+ P (P + P)) (cong (_+_ N) (ℤP.neg-distrib-+ P P)))
 
 ------------------------------------------------------------------------
 -- The residue map
@@ -79,7 +150,7 @@ LamDivides t = Σ Q λ q → (q ⊗ lam) E.≋ t
 ρ-⊕ (a +ω b) (a′ +ω b′) = law a b a′ b′
   where
   law : ∀ a b a′ b′ → (a + a′) + (b + b′) ≡ (a + b) + (a′ + b′)
-  law = solve-∀
+  law a b a′ b′ = CA.interchange a a′ b b′
 
 ρ-⊗ : ∀ x y → ρ (x ⊗ y) ≡ ρ x * ρ y - (im x * im y) * + 3
 ρ-⊗ (a +ω b) (a′ +ω b′) = law a b a′ b′
@@ -87,7 +158,17 @@ LamDivides t = Σ Q λ q → (q ⊗ lam) E.≋ t
   law : ∀ a b a′ b′ →
     (a * a′ - + 1 * (b * b′)) + (a * b′ + b * a′ + (- + 1) * (b * b′))
       ≡ (a + b) * (a′ + b′) - (b * b′) * + 3
-  law = solve-∀
+  law a b a′ b′ = begin
+    (a * a′ - + 1 * P) + (a * b′ + b * a′ + (- + 1) * P)
+      ≡⟨ cong₂ _+_ (cong (λ w → a * a′ - w) (ℤP.*-identityˡ P))
+                   (cong (λ w → a * b′ + b * a′ + w) (ℤP.-1*i≡-i P)) ⟩
+    (a * a′ + - P) + ((a * b′ + b * a′) + - P)
+      ≡⟨ ρ⊗-core (a * a′) (a * b′) (b * a′) P ⟩
+    ((a * a′ + b * a′) + (a * b′ + P)) + - (P * + 3)
+      ≡⟨ cong (_+ - (P * + 3)) (sym (expand a b a′ b′)) ⟩
+    (a + b) * (a′ + b′) - P * + 3 ∎
+    where
+    P = b * b′
 
 ρ-lam : ρ lam ≡ + 0
 ρ-lam = refl
@@ -97,16 +178,39 @@ LamDivides t = Σ Q λ q → (q ⊗ lam) E.≋ t
 
 private
   re-law : ∀ a k → (a - k) * + 1 - + 1 * (k * (- + 1)) ≡ a
-  re-law = solve-∀
+  re-law a k = begin
+    (a - k) * + 1 - + 1 * (k * (- + 1))
+      ≡⟨ cong₂ _-_ (ℤP.*-identityʳ (a - k)) (trans (ℤP.*-identityˡ (k * (- + 1))) (neg1ʳ k)) ⟩
+    (a - k) - (- k) ≡⟨ cong (_+_ (a - k)) (ℤP.neg-involutive k) ⟩
+    (a - k) + k ≡⟨ sub-add a k ⟩
+    a ∎
 
   im-law : ∀ a k → (a - k) * (- + 1) + k * + 1 + (- + 1) * (k * (- + 1)) ≡ k * + 3 - a
-  im-law = solve-∀
+  im-law a k = begin
+    (a - k) * (- + 1) + k * + 1 + (- + 1) * (k * (- + 1))
+      ≡⟨ cong₂ _+_ (cong₂ _+_ (trans (neg1ʳ (a - k)) (neg-sub a k)) (ℤP.*-identityʳ k))
+                   (trans (ℤP.-1*i≡-i (k * (- + 1))) (trans (cong -_ (neg1ʳ k)) (ℤP.neg-involutive k))) ⟩
+    ((- a + k) + k) + k ≡⟨ ℤP.+-assoc (- a + k) k k ⟩
+    (- a + k) + (k + k) ≡⟨ ℤP.+-assoc (- a) k (k + k) ⟩
+    - a + (k + (k + k)) ≡⟨ ℤP.+-comm (- a) (k + (k + k)) ⟩
+    (k + (k + k)) - a ≡⟨ cong (_- a) (CA.triple k) ⟩
+    k * + 3 - a ∎
 
   telescope : ∀ a b → a + b - a ≡ b
-  telescope = solve-∀
+  telescope a b = begin
+    (a + b) - a ≡⟨ cong (_- a) (ℤP.+-comm a b) ⟩
+    (b + a) - a ≡⟨ ℤP.+-assoc b a (- a) ⟩
+    b + (a - a) ≡⟨ cong (_+_ b) (ℤP.+-inverseʳ a) ⟩
+    b + + 0 ≡⟨ ℤP.+-identityʳ b ⟩
+    b ∎
 
   quotient-law : ∀ d → + 0 - (d * (- + 1)) * + 3 ≡ d * + 3
-  quotient-law = solve-∀
+  quotient-law d = begin
+    + 0 - (d * (- + 1)) * + 3 ≡⟨ ℤP.+-identityˡ _ ⟩
+    - ((d * (- + 1)) * + 3) ≡⟨ cong (λ w → - (w * + 3)) (neg1ʳ d) ⟩
+    - ((- d) * + 3) ≡⟨ cong -_ (sym (ℤP.neg-distribˡ-* d (+ 3))) ⟩
+    - - (d * + 3) ≡⟨ ℤP.neg-involutive _ ⟩
+    d * + 3 ∎
 
 ρ⇒lam : ∀ t → + 3 S.∣ ρ t → LamDivides t
 ρ⇒lam (a +ω b) (S.divides k eq) =
@@ -127,7 +231,7 @@ private
     (trans (law x y) (trans (cong (_+ y * + 3) eq) (sym (ℤP.*-distribʳ-+ (+ 3) q y))))
     where
     law : ∀ x y → x ≡ (x - y * + 3) + y * + 3
-    law = solve-∀
+    law x y = sym (sub-add x (y * + 3))
 
   prime3 : ℕPr.Prime 3
   prime3 = Dec.from-yes (ℕPr.prime? 3)
@@ -146,17 +250,153 @@ lam-prime s t d = Sum.map (ρ⇒lam s) (ρ⇒lam t)
 -- Cubes
 
 private
+  -- Monomials of t = a + bω in the forms produced by `CA.cube-add`.
+  module Coords (a b : ℤ) where
+    A3 B3 X Y : ℤ
+    A3 = CA.cube a
+    B3 = CA.cube b
+    X = a * (a * b)
+    Y = b * (a * b)
+
+    e-aaa : (a * a) * a ≡ A3
+    e-aaa = ℤP.*-assoc a a a
+    e-bbb : (b * b) * b ≡ B3
+    e-bbb = ℤP.*-assoc b b b
+    e-aab : (a * a) * b ≡ X
+    e-aab = ℤP.*-assoc a a b
+    e-abb : (a * b) * b ≡ Y
+    e-abb = ℤP.*-comm (a * b) b
+    e-bba : (b * b) * a ≡ Y
+    e-bba = trans (ℤP.*-comm (b * b) a) (CA.m2 a b)
+    e-aba : (a * b) * a ≡ X
+    e-aba = trans (ℤP.*-assoc a b a) (cong (a *_) (ℤP.*-comm b a))
+    e-baa : (b * a) * a ≡ X
+    e-baa = trans (ℤP.*-assoc b a a) (CA.m1 a b)
+    e-bab : (b * a) * b ≡ Y
+    e-bab = ℤP.*-assoc b a b
+
+    -- the cofactor of t² = (aa − bb) + (ab + ba − bb)ω, times b
+    d-b : (a * b + b * a + (- + 1) * (b * b)) * b ≡ (Y + Y) + - B3
+    d-b = trans (ℤP.*-distribʳ-+ b (a * b + b * a) ((- + 1) * (b * b)))
+      (cong₂ _+_ (trans (ℤP.*-distribʳ-+ b (a * b) (b * a)) (cong₂ _+_ e-abb e-bab))
+        (trans (cong (_* b) (ℤP.-1*i≡-i (b * b)))
+          (trans (sym (ℤP.neg-distribˡ-* (b * b) b)) (cong -_ e-bbb))))
+
+    -- (aa − bb)·a and (aa − bb)·b
+    c-a : (a * a - + 1 * (b * b)) * a ≡ A3 + - Y
+    c-a = trans (ℤP.*-distribʳ-+ a (a * a) (- (+ 1 * (b * b))))
+      (cong₂ _+_ e-aaa (trans (sym (ℤP.neg-distribˡ-* (+ 1 * (b * b)) a))
+        (cong -_ (trans (cong (_* a) (ℤP.*-identityˡ (b * b))) e-bba))))
+    c-b : (a * a - + 1 * (b * b)) * b ≡ X + - B3
+    c-b = trans (ℤP.*-distribʳ-+ b (a * a) (- (+ 1 * (b * b))))
+      (cong₂ _+_ e-aab (trans (sym (ℤP.neg-distribˡ-* (+ 1 * (b * b)) b))
+        (cong -_ (trans (cong (_* b) (ℤP.*-identityˡ (b * b))) e-bbb))))
+
+    -- d·a
+    d-a : (a * b + b * a + (- + 1) * (b * b)) * a ≡ (X + X) + - Y
+    d-a = trans (ℤP.*-distribʳ-+ a (a * b + b * a) ((- + 1) * (b * b)))
+      (cong₂ _+_ (trans (ℤP.*-distribʳ-+ a (a * b) (b * a)) (cong₂ _+_ e-aba e-baa))
+        (trans (cong (_* a) (ℤP.-1*i≡-i (b * b)))
+          (trans (sym (ℤP.neg-distribˡ-* (b * b) a)) (cong -_ e-bba))))
+
+    -- (a + b)³ in the left-nested form
+    cube-sum : (a + b) * (a + b) * (a + b) ≡ (A3 + B3) + ((X + (X + X)) + (Y + (Y + Y)))
+    cube-sum = trans (ℤP.*-assoc (a + b) (a + b) (a + b)) (CA.cube-add a b)
+
+  -- re(t³) − ρ(t)³, in the monomials
+  re-core : ∀ A B X Y →
+    ((A + - Y) + - ((Y + Y) + - B)) + - ((A + B) + ((X + (X + X)) + (Y + (Y + Y))))
+    ≡ - ((X + (Y + Y)) + ((X + (Y + Y)) + (X + (Y + Y))))
+  re-core A B X Y = begin
+    ((A + - Y) + - ((Y + Y) + - B)) + - ((A + B) + V)
+      ≡⟨ cong (_+ - ((A + B) + V)) L1 ⟩
+    ((A + B) + - T) + - ((A + B) + V) ≡⟨ cancelS (A + B) T V ⟩
+    - (T + V) ≡⟨ cong -_ (+V) ⟩
+    - ((X + (Y + Y)) + ((X + (Y + Y)) + (X + (Y + Y)))) ∎
+    where
+    T V : ℤ
+    T = Y + (Y + Y)
+    V = (X + (X + X)) + T
+    L1 : (A + - Y) + - ((Y + Y) + - B) ≡ (A + B) + - T
+    L1 = begin
+      (A + - Y) + - ((Y + Y) + - B)
+        ≡⟨ cong (_+_ (A + - Y)) (trans (ℤP.neg-distrib-+ (Y + Y) (- B))
+             (cong₂ _+_ (ℤP.neg-distrib-+ Y Y) (ℤP.neg-involutive B))) ⟩
+      (A + - Y) + ((- Y + - Y) + B) ≡⟨ cong (_+_ (A + - Y)) (ℤP.+-comm (- Y + - Y) B) ⟩
+      (A + - Y) + (B + (- Y + - Y)) ≡⟨ CA.interchange A (- Y) B (- Y + - Y) ⟩
+      (A + B) + (- Y + (- Y + - Y)) ≡⟨ cong (_+_ (A + B))
+        (sym (trans (ℤP.neg-distrib-+ Y (Y + Y)) (cong (_+_ (- Y)) (ℤP.neg-distrib-+ Y Y)))) ⟩
+      (A + B) + - T ∎
+    -- (S − T) − (S + V) = −(T + V)
+    cancelS : ∀ S T V → (S + - T) + - (S + V) ≡ - (T + V)
+    cancelS S T V = begin
+      (S + - T) + - (S + V) ≡⟨ cong (_+_ (S + - T)) (ℤP.neg-distrib-+ S V) ⟩
+      (S + - T) + (- S + - V) ≡⟨ CA.interchange S (- T) (- S) (- V) ⟩
+      (S + - S) + (- T + - V) ≡⟨ cong (_+ (- T + - V)) (ℤP.+-inverseʳ S) ⟩
+      + 0 + (- T + - V) ≡⟨ ℤP.+-identityˡ _ ⟩
+      - T + - V ≡⟨ sym (ℤP.neg-distrib-+ T V) ⟩
+      - (T + V) ∎
+    +V : T + V ≡ (X + (Y + Y)) + ((X + (Y + Y)) + (X + (Y + Y)))
+    +V = begin
+      T + ((X + (X + X)) + T) ≡⟨ CA.+-swap T (X + (X + X)) T ⟩
+      (X + (X + X)) + (T + T) ≡⟨ cong (_+_ (X + (X + X))) (sym (triple-add Y Y)) ⟩
+      (X + (X + X)) + ((Y + Y) + ((Y + Y) + (Y + Y))) ≡⟨ sym (triple-add X (Y + Y)) ⟩
+      (X + (Y + Y)) + ((X + (Y + Y)) + (X + (Y + Y))) ∎
+
+  -- im(t³), in the monomials
+  im-core : ∀ X Y Z → (X + - Z) + (((X + X) + - Y) + - ((Y + Y) + - Z))
+    ≡ (X + - Y) + ((X + - Y) + (X + - Y))
+  im-core X Y Z = begin
+    (X + - Z) + (V + - ((Y + Y) + - Z))
+      ≡⟨ cong (λ w → (X + - Z) + (V + w)) (trans (ℤP.neg-distrib-+ (Y + Y) (- Z))
+           (cong₂ _+_ (ℤP.neg-distrib-+ Y Y) (ℤP.neg-involutive Z))) ⟩
+    (X + - Z) + (V + (M + Z)) ≡⟨ cong (_+_ (X + - Z)) (sym (ℤP.+-assoc V M Z)) ⟩
+    (X + - Z) + ((V + M) + Z) ≡⟨ CA.cancel-mid X (V + M) Z ⟩
+    X + (V + M) ≡⟨ cong (_+_ X) (ℤP.+-assoc (X + X) (- Y) M) ⟩
+    X + ((X + X) + (- Y + M)) ≡⟨ sym (ℤP.+-assoc X (X + X) (- Y + M)) ⟩
+    (X + (X + X)) + (- Y + M) ≡⟨ sym (triple-add X (- Y)) ⟩
+    (X + - Y) + ((X + - Y) + (X + - Y)) ∎
+    where
+    V M : ℤ
+    V = (X + X) + - Y
+    M = - Y + - Y
+
   cube-re-law : ∀ a b →
     (a * a - + 1 * (b * b)) * a - + 1 * ((a * b + b * a + (- + 1) * (b * b)) * b)
       - (a + b) * (a + b) * (a + b)
     ≡ (- (a * a * b + + 2 * (a * b * b))) * + 3
-  cube-re-law = solve-∀
+  cube-re-law a b = begin
+    (a * a - + 1 * (b * b)) * a - + 1 * (D * b) - (a + b) * (a + b) * (a + b)
+      ≡⟨ cong₂ _+_ (cong₂ _+_ c-a (cong -_ (trans (ℤP.*-identityˡ (D * b)) d-b))) (cong -_ cube-sum) ⟩
+    ((A3 + - Y) + - ((Y + Y) + - B3)) + - ((A3 + B3) + ((X + (X + X)) + (Y + (Y + Y))))
+      ≡⟨ re-core A3 B3 X Y ⟩
+    - (U + (U + U)) ≡⟨ cong -_ (CA.triple U) ⟩
+    - (U * + 3) ≡⟨ ℤP.neg-distribˡ-* U (+ 3) ⟩
+    (- U) * + 3 ≡⟨ cong (λ w → (- w) * + 3) (sym (cong₂ _+_ e-aab (trans (cong (+ 2 *_) e-abb) (twice Y)))) ⟩
+    (- (a * a * b + + 2 * (a * b * b))) * + 3 ∎
+    where
+    open Coords a b
+    D = a * b + b * a + (- + 1) * (b * b)
+    U = X + (Y + Y)
 
   cube-im-law : ∀ a b →
     (a * a - + 1 * (b * b)) * b + (a * b + b * a + (- + 1) * (b * b)) * a
       + (- + 1) * ((a * b + b * a + (- + 1) * (b * b)) * b)
     ≡ (a * b * (a - b)) * + 3
-  cube-im-law = solve-∀
+  cube-im-law a b = begin
+    (a * a - + 1 * (b * b)) * b + D * a + (- + 1) * (D * b)
+      ≡⟨ cong₂ _+_ (cong₂ _+_ c-b d-a) (trans (ℤP.-1*i≡-i (D * b)) (cong -_ d-b)) ⟩
+    ((X + - B3) + ((X + X) + - Y)) + - ((Y + Y) + - B3)
+      ≡⟨ ℤP.+-assoc (X + - B3) ((X + X) + - Y) _ ⟩
+    (X + - B3) + (((X + X) + - Y) + - ((Y + Y) + - B3)) ≡⟨ im-core X Y B3 ⟩
+    (X + - Y) + ((X + - Y) + (X + - Y)) ≡⟨ CA.triple (X + - Y) ⟩
+    (X + - Y) * + 3
+      ≡⟨ cong (_* + 3) (sym (trans (ℤP.*-distribˡ-+ (a * b) a (- b))
+           (cong₂ _+_ e-aba (trans (sym (ℤP.neg-distribʳ-* (a * b) b)) (cong -_ e-abb))))) ⟩
+    (a * b * (a - b)) * + 3 ∎
+    where
+    open Coords a b
+    D = a * b + b * a + (- + 1) * (b * b)
 
 -- t³ = ρ(t)³ − 3(a²b + 2ab²) + 3ab(a − b) ω   for t = a + bω.
 cube-re : ∀ t → re (cube t) - ρ t * ρ t * ρ t ≡ (- (re t * re t * im t + + 2 * (re t * im t * im t))) * + 3
@@ -176,28 +416,46 @@ private
 three-cube : ∀ r → + 3 S.∣ r * r * r - r
 three-cube r = go (r ℤ.%ℕ 3) (r ℤ./ℕ 3) (ℤD.a≡a%ℕn+[a/ℕn]*n r 3) (ℤD.n%ℕd<d r 3)
   where
-  law₀ : ∀ q → (+ 0 + q * + 3) * (+ 0 + q * + 3) * (+ 0 + q * + 3) - (+ 0 + q * + 3)
-              ≡ (q * q * q * + 9 - q) * + 3
-  law₀ = solve-∀
-  law₁ : ∀ q → (+ 1 + q * + 3) * (+ 1 + q * + 3) * (+ 1 + q * + 3) - (+ 1 + q * + 3)
-              ≡ (+ 2 * q + + 9 * (q * q) + + 9 * (q * q * q)) * + 3
-  law₁ = solve-∀
-  law₂ : ∀ q → (+ 2 + q * + 3) * (+ 2 + q * + 3) * (+ 2 + q * + 3) - (+ 2 + q * + 3)
-              ≡ (+ 2 + + 11 * q + + 18 * (q * q) + + 9 * (q * q * q)) * + 3
-  law₂ = solve-∀
+  -- r = m + 3q:  r³ − r = (m³ − m) + 3(3E − q), by `CA.cube-mod9`.
+  cube-witness : ∀ m q k → m * (m * m) - m ≡ k * + 3 →
+    (m + q * + 3) * (m + q * + 3) * (m + q * + 3) - (m + q * + 3)
+    ≡ (k + (CA.E m q * + 3 - q)) * + 3
+  cube-witness m q k h = begin
+    w₀ * w₀ * w₀ - w₀ ≡⟨ cong (_- w₀) (ℤP.*-assoc w₀ w₀ w₀) ⟩
+    CA.cube w₀ - w₀ ≡⟨ cong (_- w₀) (CA.cube-mod9 m q) ⟩
+    (CA.cube m + e * + 9) - w₀ ≡⟨ cong (_+_ (CA.cube m + e * + 9)) (ℤP.neg-distrib-+ m (q * + 3)) ⟩
+    (CA.cube m + e * + 9) + (- m + - (q * + 3)) ≡⟨ CA.interchange (CA.cube m) (e * + 9) (- m) (- (q * + 3)) ⟩
+    (CA.cube m - m) + (e * + 9 + - (q * + 3))
+      ≡⟨ cong₂ _+_ h (cong₂ _+_ (sym (CA.x3x3 e)) (ℤP.neg-distribˡ-* q (+ 3))) ⟩
+    k * + 3 + ((e * + 3) * + 3 + (- q) * + 3)
+      ≡⟨ sym (trans (ℤP.*-distribʳ-+ (+ 3) k (e * + 3 - q))
+           (cong (_+_ (k * + 3)) (ℤP.*-distribʳ-+ (+ 3) (e * + 3) (- q)))) ⟩
+    (k + (e * + 3 - q)) * + 3 ∎
+    where
+    w₀ = m + q * + 3
+    e = CA.E m q
 
   go : ∀ m q → r ≡ + m + q * + 3 → m ℕ.< 3 → + 3 S.∣ r * r * r - r
-  go ℕ.zero q eq _ = S.divides (q * q * q * + 9 - q) (trans (cong (λ z → z * z * z - z) eq) (law₀ q))
-  go (ℕ.suc ℕ.zero) q eq _ = S.divides (+ 2 * q + + 9 * (q * q) + + 9 * (q * q * q)) (trans (cong (λ z → z * z * z - z) eq) (law₁ q))
-  go (ℕ.suc (ℕ.suc ℕ.zero)) q eq _ = S.divides (+ 2 + + 11 * q + + 18 * (q * q) + + 9 * (q * q * q)) (trans (cong (λ z → z * z * z - z) eq) (law₂ q))
+  go ℕ.zero q eq _ = S.divides (+ 0 + (CA.E (+ 0) q * + 3 - q)) (trans (cong (λ z → z * z * z - z) eq) (cube-witness (+ 0) q (+ 0) refl))
+  go (ℕ.suc ℕ.zero) q eq _ = S.divides (+ 0 + (CA.E (+ 1) q * + 3 - q)) (trans (cong (λ z → z * z * z - z) eq) (cube-witness (+ 1) q (+ 0) refl))
+  go (ℕ.suc (ℕ.suc ℕ.zero)) q eq _ = S.divides (+ 2 + (CA.E (+ 2) q * + 3 - q)) (trans (cong (λ z → z * z * z - z) eq) (cube-witness (+ 2) q (+ 2) refl))
   go (ℕ.suc (ℕ.suc (ℕ.suc _))) _ _ (ℕ.s≤s (ℕ.s≤s (ℕ.s≤s ())))
 
 private
   sum-law : ∀ c i r → (c - r * r * r + i) + (r * r * r - r) ≡ (c + i) - r
-  sum-law = solve-∀
+  sum-law c i r = begin
+    ((c - R) + i) + (R - r) ≡⟨ cong (_+ (R - r)) (swapʳ c (- R) i) ⟩
+    ((c + i) - R) + (R - r) ≡⟨ cong (_+_ ((c + i) - R)) (ℤP.+-comm R (- r)) ⟩
+    ((c + i) - R) + (- r + R) ≡⟨ CA.cancel-mid (c + i) (- r) R ⟩
+    (c + i) - r ∎
+    where R = r * r * r
 
   split-law : ∀ c r ε → (c - r * r * r) + (r * r * r - r) + (r - ε) ≡ c + - ε
-  split-law = solve-∀
+  split-law c r ε = begin
+    ((c - R) + (R - r)) + (r - ε) ≡⟨ cong (_+ (r - ε)) (cancel-mid′ c R (- r)) ⟩
+    (c - r) + (r - ε) ≡⟨ cancel-mid′ c r (- ε) ⟩
+    c - ε ∎
+    where R = r * r * r
 
 -- ρ(t³) ≡ ρ(t) (mod 3).
 ρ-cube : ∀ t → + 3 S.∣ ρ (cube t) - ρ t
