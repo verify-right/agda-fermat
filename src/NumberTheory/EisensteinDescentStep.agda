@@ -25,16 +25,17 @@ module NumberTheory.EisensteinDescentStep where
 open import Data.Empty using (⊥; ⊥-elim)
 open import Data.Integer.Base as ℤ using (ℤ; +_; -_; _+_; _-_; _*_)
 import Data.Integer.Properties as ℤP
-open import Data.Integer.Tactic.RingSolver using (solve-∀)
 import Data.Integer.Divisibility.Signed as S
 import Data.Nat.Base as ℕ
 import Data.Nat.Divisibility as ℕD
 import Data.Nat.Properties as ℕP
 open import Data.Product.Base using (Σ; _×_; _,_; proj₁; proj₂)
 open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
-open import Relation.Binary.PropositionalEquality using (_≡_; refl; sym; trans; cong; subst)
+open import Relation.Binary.PropositionalEquality using (_≡_; refl; sym; trans; cong; cong₂; subst)
+import Relation.Binary.PropositionalEquality as PE
 open import Relation.Nullary using (¬_)
 
+import NumberTheory.CubeAlgebra as CA
 open import NumberTheory.EisensteinDivision using (module E)
 open E using (Q; _+ω_; re; im; _⊗_; _⊕_; ⊖_; zeroQ; oneQ; _≋_; orderRing)
 open import NumberTheory.EisensteinGCD using (size; size-zero)
@@ -47,6 +48,79 @@ open import NumberTheory.EisensteinDescentMod3
 open Eisenstein using (ω)
 import Algebra.CoprimePower orderRing as CP
 import Algebra.Properties.AbelianGroup RR.+-abelianGroup as AG
+private
+  module IntLaws where
+    open PE.≡-Reasoning
+
+    neg-sub : ∀ x y → - (x + - y) ≡ - x + y
+    neg-sub x y = trans (ℤP.neg-distrib-+ x (- y)) (cong (λ w → (- x) + w) (ℤP.neg-involutive y))
+
+    sum-mod3-law : ∀ A B a b → a + b ≡ (A + B) - ((A - a) + (B - b))
+    sum-mod3-law A B a b = sym (begin
+      (A + B) + - ((A + - a) + (B + - b))
+        ≡⟨ cong (λ w → (A + B) + w) (ℤP.neg-distrib-+ (A + - a) (B + - b)) ⟩
+      (A + B) + (- (A + - a) + - (B + - b))
+        ≡⟨ cong (λ w → (A + B) + w) (cong₂ _+_ (neg-sub A a) (neg-sub B b)) ⟩
+      (A + B) + ((- A + a) + (- B + b))
+        ≡⟨ cong (λ w → (A + B) + w) (CA.interchange (- A) a (- B) b) ⟩
+      (A + B) + ((- A + - B) + (a + b))
+        ≡⟨ sym (ℤP.+-assoc (A + B) (- A + - B) (a + b)) ⟩
+      ((A + B) + (- A + - B)) + (a + b)
+        ≡⟨ cong (λ w → ((A + B) + w) + (a + b)) (sym (ℤP.neg-distrib-+ A B)) ⟩
+      ((A + B) + - (A + B)) + (a + b)
+        ≡⟨ cong (λ w → w + (a + b)) (ℤP.+-inverseʳ (A + B)) ⟩
+      + 0 + (a + b)
+        ≡⟨ ℤP.+-identityˡ (a + b) ⟩
+      a + b ∎)
+
+    -- (-w) * 3 = -(w * 3)
+    neg-times3 : ∀ w → (- w) * + 3 ≡ - (w * + 3)
+    neg-times3 w = sym (ℤP.neg-distribˡ-* w (+ 3))
+
+    omega-law : ∀ a c n → a + (+ 1 * c - (+ 1 * n) * + 3) ≡ (a + c) + (- n) * + 3
+    omega-law a c n = begin
+      a + (+ 1 * c + - ((+ 1 * n) * + 3))
+        ≡⟨ cong (λ w → a + w) (cong₂ _+_ (ℤP.*-identityˡ c) (cong (λ w → - (w * + 3)) (ℤP.*-identityˡ n))) ⟩
+      a + (c + - (n * + 3))
+        ≡⟨ sym (ℤP.+-assoc a c _) ⟩
+      (a + c) + - (n * + 3)
+        ≡⟨ cong (λ w → (a + c) + w) (sym (neg-times3 n)) ⟩
+      (a + c) + (- n) * + 3 ∎
+
+    two-c : ∀ c → + 2 * c ≡ c + c
+    two-c c = trans (ℤP.*-distribʳ-+ c (+ 1) (+ 1)) (cong₂ _+_ (ℤP.*-identityˡ c) (ℤP.*-identityˡ c))
+
+    omega²-law : ∀ a c n → a + (- + 2 * c - (- + 1 * n) * + 3) ≡ (a + c) + (n - c) * + 3
+    omega²-law a c n = begin
+      a + ((- + 2) * c + - (((- + 1) * n) * + 3))
+        ≡⟨ cong (λ w → a + w) (cong₂ _+_ (trans (sym (ℤP.neg-distribˡ-* (+ 2) c)) (cong -_ (two-c c)))
+             (cong (λ w → - (w * + 3)) (ℤP.-1*i≡-i n))) ⟩
+      a + (- (c + c) + - ((- n) * + 3))
+        ≡⟨ cong (λ w → a + w) (cong (λ w → - (c + c) + - w) (neg-times3 n)) ⟩
+      a + (- (c + c) + - - (n * + 3))
+        ≡⟨ cong (λ w → a + (- (c + c) + w)) (ℤP.neg-involutive (n * + 3)) ⟩
+      a + (- (c + c) + n3)
+        ≡⟨ cong (λ w → a + w) (sym step) ⟩
+      a + (c + (n3 + - (c * + 3)))
+        ≡⟨ sym (ℤP.+-assoc a c _) ⟩
+      (a + c) + (n3 + - (c * + 3))
+        ≡⟨ cong (λ w → (a + c) + w) (sym (trans (ℤP.*-distribʳ-+ (+ 3) n (- c)) (cong (λ w → n3 + w) (neg-times3 c)))) ⟩
+      (a + c) + (n - c) * + 3 ∎
+      where
+      n3 = n * + 3
+      step : c + (n3 + - (c * + 3)) ≡ - (c + c) + n3
+      step = begin
+        c + (n3 + - (c * + 3))  ≡⟨ cong (λ w → c + (n3 + - w)) (sym (CA.triple c)) ⟩
+        c + (n3 + - (c + (c + c))) ≡⟨ cong (λ w → c + (n3 + w)) (ℤP.neg-distrib-+ c (c + c)) ⟩
+        c + (n3 + (- c + - (c + c))) ≡⟨ cong (λ w → c + w) (CA.+-swap n3 (- c) (- (c + c))) ⟩
+        c + (- c + (n3 + - (c + c))) ≡⟨ sym (ℤP.+-assoc c (- c) _) ⟩
+        (c + - c) + (n3 + - (c + c)) ≡⟨ cong (λ w → w + (n3 + - (c + c))) (ℤP.+-inverseʳ c) ⟩
+        + 0 + (n3 + - (c + c)) ≡⟨ ℤP.+-identityˡ _ ⟩
+        n3 + - (c + c) ≡⟨ ℤP.+-comm n3 _ ⟩
+        - (c + c) + n3 ∎
+
+  open IntLaws using (sum-mod3-law; omega-law; omega²-law)
+
 open import Relation.Binary.Reasoning.Setoid RR.setoid
 
 ------------------------------------------------------------------------
@@ -169,14 +243,6 @@ cube-factors3 {p} {q} {r} {w} cpq cpr cqr e =
 -- λ divides x + y, x + ωy and x + ω²y
 
 private
-  sum-mod3-law : ∀ A B a b → a + b ≡ (A + B) - ((A - a) + (B - b))
-  sum-mod3-law = solve-∀
-
-  omega-law : ∀ a c n → a + (+ 1 * c - (+ 1 * n) * + 3) ≡ (a + c) + (- n) * + 3
-  omega-law = solve-∀
-
-  omega²-law : ∀ a c n → a + (- + 2 * c - (- + 1 * n) * + 3) ≡ (a + c) + (n - c) * + 3
-  omega²-law = solve-∀
 
   3∣-resp : ∀ {m n} → m ≡ n → + 3 S.∣ m → + 3 S.∣ n
   3∣-resp e h = subst (+ 3 S.∣_) e h
