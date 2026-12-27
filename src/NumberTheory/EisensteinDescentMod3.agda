@@ -10,7 +10,7 @@
 --
 -- Each is reduced to an integer statement: a³ ≡ a (mod 3) and
 -- Euclid's lemma for 3.  The ring identities `cube-factor`, `cube-unit`,
--- `triple-factor` over ℤ are proved by `solve-∀`.
+-- `triple-factor` over ℤ are proved by explicit equational reasoning.
 --
 -- Reference: K. Ireland and M. Rosen, "A Classical Introduction to Modern
 -- Number Theory", 2nd ed., Chapter 17 (check exact section).
@@ -23,13 +23,15 @@ module NumberTheory.EisensteinDescentMod3 where
 open import Data.Empty using (⊥; ⊥-elim)
 open import Data.Integer.Base as ℤ using (ℤ; +_; -_; _+_; _-_; _*_)
 import Data.Integer.Properties as ℤP
-open import Data.Integer.Tactic.RingSolver using (solve-∀)
 import Data.Integer.Divisibility.Signed as S
 open import Data.Product.Base using (Σ; _×_; _,_; proj₁; proj₂)
 open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
 open import Relation.Binary.PropositionalEquality using (_≡_; refl; sym; trans; cong; cong₂; subst)
+import Relation.Binary.PropositionalEquality as P
+open P.≡-Reasoning
 open import Relation.Nullary using (¬_)
 
+open import NumberTheory.CubeAlgebra using (+-swap; cancel-mid; triple)
 open import NumberTheory.EisensteinDivision using (module E)
 open E using (Q; _+ω_; re; im; _⊗_; _⊕_; ⊖_; zeroQ; oneQ; _≋_)
 open import NumberTheory.EisensteinResidue
@@ -45,14 +47,69 @@ private
   add-3k : ∀ {x} k → + 3 S.∣ x → + 3 S.∣ x + k * + 3
   add-3k k h = S.∣m∣n⇒∣m+n h (S.divides k refl)
 
+  -- (a + -X) + (X + c) = a + c
+  cancel-mid′ : ∀ a X c → (a + - X) + (X + c) ≡ a + c
+  cancel-mid′ a X c = trans (cong (λ w → (a + - X) + w) (ℤP.+-comm X c)) (cancel-mid a c X)
+
+  -- -(x + -y) = -x + y
+  neg-sub : ∀ x y → - (x + - y) ≡ - x + y
+  neg-sub x y = trans (ℤP.neg-distrib-+ x (- y)) (cong (λ w → (- x) + w) (ℤP.neg-involutive y))
+
+  -- (r - 1) r = r² - r
+  pred-mul : ∀ r → (r - + 1) * r ≡ r * r + - r
+  pred-mul r = trans (ℤP.*-distribʳ-+ r r (- + 1)) (cong (λ w → r * r + w) (ℤP.-1*i≡-i r))
+
+  -- r³ - r = (r - 1) r (r + 1)
   cube-factor : ∀ r → r * r * r - r ≡ ((r - + 1) * r) * (r - (- + 1))
-  cube-factor = solve-∀
+  cube-factor r = sym (begin
+    ((r - + 1) * r) * (r - (- + 1))
+      ≡⟨ cong (_* (r - (- + 1))) (pred-mul r) ⟩
+    (r * r + - r) * (r + + 1)
+      ≡⟨ ℤP.*-distribˡ-+ (r * r + - r) r (+ 1) ⟩
+    (r * r + - r) * r + (r * r + - r) * + 1
+      ≡⟨ cong₂ _+_ (ℤP.*-distribʳ-+ r (r * r) (- r)) (ℤP.*-identityʳ (r * r + - r)) ⟩
+    (r * r * r + (- r) * r) + (r * r + - r)
+      ≡⟨ cong (λ w → (r * r * r + w) + (r * r + - r)) (sym (ℤP.neg-distribˡ-* r r)) ⟩
+    (r * r * r + - (r * r)) + (r * r + - r)
+      ≡⟨ cancel-mid′ (r * r * r) (r * r) (- r) ⟩
+    r * r * r + - r ∎)
 
+  -- c³ - c = c (c² - 1)
   cube-unit : ∀ c → c * c * c - c ≡ c * (c * c - + 1)
-  cube-unit = solve-∀
+  cube-unit c = sym (begin
+    c * (c * c + - + 1)
+      ≡⟨ ℤP.*-distribˡ-+ c (c * c) (- + 1) ⟩
+    c * (c * c) + c * (- + 1)
+      ≡⟨ cong₂ _+_ (sym (ℤP.*-assoc c c c)) (trans (sym (ℤP.neg-distribʳ-* c (+ 1))) (cong -_ (ℤP.*-identityʳ c))) ⟩
+    c * c * c + - c ∎)
 
+  -- a (a - c)(a + c) = (a³ - a) - a (c² - 1)
   triple-factor : ∀ a c → a * ((a - c) * (a + c)) ≡ (a * a * a - a) - a * (c * c - + 1)
-  triple-factor = solve-∀
+  triple-factor a c = begin
+    a * ((a - c) * (a + c))
+      ≡⟨ cong (a *_) diff-sq ⟩
+    a * (a * a + - (c * c))
+      ≡⟨ ℤP.*-distribˡ-+ a (a * a) (- (c * c)) ⟩
+    a * (a * a) + a * - (c * c)
+      ≡⟨ cong₂ _+_ (sym (ℤP.*-assoc a a a)) (sym (ℤP.neg-distribʳ-* a (c * c))) ⟩
+    a * a * a + - (a * (c * c))
+      ≡⟨ sym (cancel-mid (a * a * a) (- (a * (c * c))) a) ⟩
+    (a * a * a + - a) + (- (a * (c * c)) + a)
+      ≡⟨ cong (λ w → (a * a * a + - a) + w) (sym (neg-sub (a * (c * c)) a)) ⟩
+    (a * a * a - a) - (a * (c * c) + - a)
+      ≡⟨ cong (λ w → (a * a * a - a) - w) (sym (trans (ℤP.*-distribˡ-+ a (c * c) (- + 1))
+           (cong (λ w → a * (c * c) + w) (trans (sym (ℤP.neg-distribʳ-* a (+ 1))) (cong -_ (ℤP.*-identityʳ a)))))) ⟩
+    (a * a * a - a) - a * (c * c - + 1) ∎
+    where
+    diff-sq : (a - c) * (a + c) ≡ a * a + - (c * c)
+    diff-sq = begin
+      (a + - c) * (a + c) ≡⟨ ℤP.*-distribˡ-+ (a + - c) a c ⟩
+      (a + - c) * a + (a + - c) * c ≡⟨ cong₂ _+_ (ℤP.*-distribʳ-+ a a (- c)) (ℤP.*-distribʳ-+ c a (- c)) ⟩
+      (a * a + (- c) * a) + (a * c + (- c) * c)
+        ≡⟨ cong₂ _+_ (cong (λ w → a * a + w) (trans (sym (ℤP.neg-distribˡ-* c a)) (cong -_ (ℤP.*-comm c a))))
+                      (cong (λ w → a * c + w) (sym (ℤP.neg-distribˡ-* c c))) ⟩
+      (a * a + - (a * c)) + (a * c + - (c * c)) ≡⟨ cancel-mid′ (a * a) (a * c) (- (c * c)) ⟩
+      a * a + - (c * c) ∎
 
 ------------------------------------------------------------------------
 -- Integers
@@ -112,10 +169,44 @@ unit-residue t t≢0 = go (nonzero-mod3 (ρ t) (λ h → t≢0 (ρ⇒lam t h)))
 
 private
   recover : ∀ x w → x - (x + - w) ≡ w
-  recover = solve-∀
+  recover x w = begin
+    x + - (x + - w)  ≡⟨ cong (λ w → x + w) (neg-sub x w) ⟩
+    x + (- x + w)    ≡⟨ sym (ℤP.+-assoc x (- x) w) ⟩
+    (x + - x) + w    ≡⟨ cong (_+ w) (ℤP.+-inverseʳ x) ⟩
+    + 0 + w          ≡⟨ ℤP.+-identityˡ w ⟩
+    w ∎
 
   second : ∀ a c n → a - (+ 2 * c - (+ 1 * n) * + 3) ≡ (a + c) + (n - c) * + 3
-  second = solve-∀
+  second a c n = begin
+    a + - (+ 2 * c + - ((+ 1 * n) * + 3))
+      ≡⟨ cong (λ w → a + w) (neg-sub (+ 2 * c) ((+ 1 * n) * + 3)) ⟩
+    a + (- (+ 2 * c) + (+ 1 * n) * + 3)
+      ≡⟨ cong (λ w → a + w) (cong₂ _+_ (cong -_ (two-c c)) (cong (_* + 3) (ℤP.*-identityˡ n))) ⟩
+    a + (- (c + c) + n * + 3)
+      ≡⟨ core a c n ⟩
+    (a + c) + (n * + 3 + - (c * + 3))
+      ≡⟨ cong (λ w → (a + c) + w) (sym (trans (ℤP.*-distribʳ-+ (+ 3) n (- c)) (cong (λ w → n * + 3 + w) (sym (ℤP.neg-distribˡ-* c (+ 3)))))) ⟩
+    (a + c) + (n - c) * + 3 ∎
+    where
+    two-c : ∀ c → + 2 * c ≡ c + c
+    two-c c = trans (ℤP.*-distribʳ-+ c (+ 1) (+ 1)) (cong₂ _+_ (ℤP.*-identityˡ c) (ℤP.*-identityˡ c))
+    core : ∀ a c n → a + (- (c + c) + n * + 3) ≡ (a + c) + (n * + 3 + - (c * + 3))
+    core a c n = begin
+      a + (- (c + c) + n3)  ≡⟨ cong (λ w → a + w) (sym step) ⟩
+      a + (c + (n3 + - (c * + 3))) ≡⟨ sym (ℤP.+-assoc a c _) ⟩
+      (a + c) + (n3 + - (c * + 3)) ∎
+      where
+      n3 = n * + 3
+      step : c + (n3 + - (c * + 3)) ≡ - (c + c) + n3
+      step = begin
+        c + (n3 + - (c * + 3))  ≡⟨ cong (λ w → c + (n3 + - w)) (sym (triple c)) ⟩
+        c + (n3 + - (c + (c + c))) ≡⟨ cong (λ w → c + (n3 + w)) (ℤP.neg-distrib-+ c (c + c)) ⟩
+        c + (n3 + (- c + - (c + c))) ≡⟨ cong (λ w → c + w) (+-swap n3 (- c) (- (c + c))) ⟩
+        c + (- c + (n3 + - (c + c))) ≡⟨ sym (ℤP.+-assoc c (- c) _) ⟩
+        (c + - c) + (n3 + - (c + c)) ≡⟨ cong (λ w → w + (n3 + - (c + c))) (ℤP.+-inverseʳ c) ⟩
+        + 0 + (n3 + - (c + c)) ≡⟨ ℤP.+-identityˡ _ ⟩
+        n3 + - (c + c) ≡⟨ ℤP.+-comm n3 _ ⟩
+        - (c + c) + n3 ∎
 
   ρ-diff : ∀ {p q y} → p ⊕ ⊖ q ≋ y → ρ p + - ρ q ≡ ρ y
   ρ-diff {p} {q} e = trans (sym (cong (λ w → ρ p + w) (ρ-⊖ q)))
