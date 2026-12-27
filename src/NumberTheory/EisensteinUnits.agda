@@ -21,7 +21,6 @@ module NumberTheory.EisensteinUnits where
 open import Data.Empty using (⊥-elim)
 open import Data.Integer.Base as ℤ using (ℤ; +_; -[1+_]; -_; _+_; _-_; _*_; ∣_∣)
 import Data.Integer.Properties as ℤP
-open import Data.Integer.Tactic.RingSolver using (solve-∀)
 import Data.Integer.Divisibility.Signed as S
 import Data.Nat.Base as ℕ
 import Data.Nat.Divisibility as ℕD
@@ -95,7 +94,7 @@ private
   abs-2 -[1+ .1 ] refl = inj₂ refl
 
   twice : ∀ a → + 2 * a ≡ a + a
-  twice = solve-∀
+  twice a = trans (ℤP.*-distribʳ-+ a (+ 1) (+ 1)) (cong₂ _+_ (ℤP.*-identityˡ a) (ℤP.*-identityˡ a))
 
   half : ∀ a → a + a ≡ + 2 → a ≡ + 1
   half a eq = ℤP.*-cancelˡ-≡ (+ 2) a (+ 1) (trans (twice a) eq)
