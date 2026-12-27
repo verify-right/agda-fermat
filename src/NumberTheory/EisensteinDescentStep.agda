@@ -509,3 +509,86 @@ core {x} {y} {u} {z} {q₀} {q₁} {q₂} cop uu z≢0 (z′ , ez) eq h₀ h₁ 
   where
   module Qs = Eisenstein.Quotients Eisenstein.cancel-lam x y q₀ q₁ q₂ h₀ h₁ h₂
   module P = Pairwise {x} {y} {q₀} {q₁} {q₂} cop Qs.x-eq Qs.q₀-q₁ Qs.q₀-q₂ Qs.q₁-q₂
+
+------------------------------------------------------------------------
+-- Rotation of the three quotients and the step
+
+-- the data x + ω^i y = λ q_i
+D : Q → Q → Q → Q → Q → Set
+D x y q₀ q₁ q₂ = (x ⊕ y ≋ lam ⊗ q₀) × (x ⊕ ω ⊗ y ≋ lam ⊗ q₁) × (x ⊕ (ω ⊗ ω) ⊗ y ≋ lam ⊗ q₂)
+
+ω³y : ∀ y → (ω ⊗ ω) ⊗ (ω ⊗ y) ≋ y
+ω³y y = begin
+  (ω ⊗ ω) ⊗ (ω ⊗ y)   ≈⟨ RR.sym (RR.*-assoc (ω ⊗ ω) ω y) ⟩
+  ((ω ⊗ ω) ⊗ ω) ⊗ y   ≈⟨ *c {(ω ⊗ ω) ⊗ ω} {oneQ} {y} {y}
+                              (RR.trans (RR.*-assoc ω ω ω) Eisenstein.cube-one) (rf y) ⟩
+  oneQ ⊗ y            ≈⟨ RR.*-identityˡ y ⟩
+  y                   ∎
+
+-- replacing y by ωy rotates (q₀, q₁, q₂) to (q₁, q₂, q₀)
+rotate : ∀ {x y q₀ q₁ q₂} → D x y q₀ q₁ q₂ → D x (ω ⊗ y) q₁ q₂ q₀
+rotate {x} {y} (h₀ , h₁ , h₂) =
+  h₁ , RR.trans (+cl x (RR.sym (RR.*-assoc ω ω y))) h₂ , RR.trans (+cl x (ω³y y)) h₀
+
+rotate-prem : ∀ {x y u z} → CP.Coprime x y → cb x ⊕ cb y ≋ u ⊗ cb z →
+              CP.Coprime x (ω ⊗ y) × (cb x ⊕ cb (ω ⊗ y) ≋ u ⊗ cb z)
+rotate-prem {x} {y} {u} {z} cop eq = cop-unit-right cop unit-ω ,
+  RR.trans (+cl (cb x) (begin
+      cb (ω ⊗ y)       ≈⟨ cb-mul ω y ⟩
+      cb ω ⊗ cb y      ≈⟨ *c {cb ω} {oneQ} {cb y} {cb y} Eisenstein.cube-one (rf (cb y)) ⟩
+      oneQ ⊗ cb y      ≈⟨ RR.*-identityˡ (cb y) ⟩
+      cb y             ∎)) eq
+
+core-D : ∀ {x y u z q₀ q₁ q₂} → CP.Coprime x y → CP.Unit u → ¬ z ≋ zeroQ → LamDivides z →
+         cb x ⊕ cb y ≋ u ⊗ cb z → D x y q₀ q₁ q₂ → LamDivides q₀ → NewSol z
+core-D {x} {y} {u} {z} {q₀} {q₁} {q₂} cop uu z≢0 lz eq (h₀ , h₁ , h₂) l = core {x} {y} {u} {z} {q₀} {q₁} {q₂} cop uu z≢0 lz eq h₀ h₁ h₂ l
+
+-- λ ∤ y when x, y are coprime and λ ∣ x + y
+not-lam-y : ∀ {x y q₀ q₁ q₂} → CP.Coprime x y → D x y q₀ q₁ q₂ → LamDivides y → ⊥
+not-lam-y {x} {y} {q₀} {q₁} {q₂} cop (h₀ , h₁ , h₂) ly = lam-common cop
+  (lam-resp (lam-⊕ (lam-mulʳ lam-self q₀) (lam-⊖ ly)) (RR.sym xe)) ly
+  where
+  xe : x ≋ lam ⊗ q₀ ⊕ ⊖ y
+  xe = Eisenstein.Quotients.x-eq Eisenstein.cancel-lam x y q₀ q₁ q₂ h₀ h₁ h₂
+
+Triple : Q → Q → Set
+Triple x y = Σ Q λ q₀ → Σ Q λ q₁ → Σ Q λ q₂ → D x y q₀ q₁ q₂
+
+lam-data : ∀ {x y u z} → cb x ⊕ cb y ≋ u ⊗ cb z → LamDivides z → Triple x y
+lam-data {x} {y} {u} {z} eq lz = go (quot (lam-sum {x} {y} {u} {z} eq lz))
+  where
+  l₀ : LamDivides (x ⊕ y)
+  l₀ = lam-sum {x} {y} {u} {z} eq lz
+  go : (Σ Q λ q → x ⊕ y ≋ lam ⊗ q) → Triple x y
+  go (q₀ , h₀) = go₁ q₀ h₀ (quot (lam-ωy {x} {y} l₀))
+    where
+    go₁ : ∀ q₀ → x ⊕ y ≋ lam ⊗ q₀ → (Σ Q λ q → x ⊕ ω ⊗ y ≋ lam ⊗ q) → Triple x y
+    go₁ q₀ h₀ (q₁ , h₁) = go₂ q₀ h₀ q₁ h₁ (quot (lam-ω²y {x} {y} l₀))
+      where
+      go₂ : ∀ q₀ → x ⊕ y ≋ lam ⊗ q₀ → ∀ q₁ → x ⊕ ω ⊗ y ≋ lam ⊗ q₁ →
+            (Σ Q λ q → x ⊕ (ω ⊗ ω) ⊗ y ≋ lam ⊗ q) → Triple x y
+      go₂ q₀ h₀ q₁ h₁ (q₂ , h₂) = q₀ , q₁ , q₂ , h₀ , h₁ , h₂
+
+step-D : ∀ {x y u z q₀ q₁ q₂} → CP.Coprime x y → CP.Unit u → ¬ z ≋ zeroQ → LamDivides z →
+         cb x ⊕ cb y ≋ u ⊗ cb z → D x y q₀ q₁ q₂ → NewSol z
+step-D {x} {y} {u} {z} {q₀} {q₁} {q₂} cop uu z≢0 lz eq d@(h₀ , h₁ , h₂) =
+  pick (one-of-three {q₀} {q₁} {q₂} {y} Qs.q₀-q₁ Qs.q₀-q₂ (not-lam-y {x} {y} {q₀} {q₁} {q₂} cop d))
+  where
+  module Qs = Eisenstein.Quotients Eisenstein.cancel-lam x y q₀ q₁ q₂ h₀ h₁ h₂
+  p₁ : CP.Coprime x (ω ⊗ y) × (cb x ⊕ cb (ω ⊗ y) ≋ u ⊗ cb z)
+  p₁ = rotate-prem {x} {y} {u} {z} cop eq
+  p₂ : CP.Coprime x (ω ⊗ (ω ⊗ y)) × (cb x ⊕ cb (ω ⊗ (ω ⊗ y)) ≋ u ⊗ cb z)
+  p₂ = rotate-prem {x} {ω ⊗ y} {u} {z} (proj₁ p₁) (proj₂ p₁)
+  pick : LamDivides q₀ ⊎ (LamDivides q₁ ⊎ LamDivides q₂) → NewSol z
+  pick (inj₁ l) = core-D {x} {y} {u} {z} {q₀} {q₁} {q₂} cop uu z≢0 lz eq d l
+  pick (inj₂ (inj₁ l)) = core-D {x} {ω ⊗ y} {u} {z} {q₁} {q₂} {q₀} (proj₁ p₁) uu z≢0 lz (proj₂ p₁)
+    (rotate {x} {y} {q₀} {q₁} {q₂} d) l
+  pick (inj₂ (inj₂ l)) = core-D {x} {ω ⊗ (ω ⊗ y)} {u} {z} {q₂} {q₀} {q₁} (proj₁ p₂) uu z≢0 lz (proj₂ p₂)
+    (rotate {x} {ω ⊗ y} {q₁} {q₂} {q₀} (rotate {x} {y} {q₀} {q₁} {q₂} d)) l
+
+step : ∀ {x y u z} → CP.Coprime x y → CP.Unit u → ¬ z ≋ zeroQ → LamDivides z →
+       cb x ⊕ cb y ≋ u ⊗ cb z → NewSol z
+step {x} {y} {u} {z} cop uu z≢0 lz eq = go (lam-data {x} {y} {u} {z} eq lz)
+  where
+  go : Triple x y → NewSol z
+  go (q₀ , q₁ , q₂ , d) = step-D {x} {y} {u} {z} {q₀} {q₁} {q₂} cop uu z≢0 lz eq d
