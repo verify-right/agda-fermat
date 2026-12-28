@@ -166,7 +166,12 @@ private
         pick (inj₂ o) = o
         pick (inj₁ e) = ⊥-elim (both-even {(p * p * (p * p))} {(q * q * (q * q))} P⊥Q (even⁴ p (r , hr)) (even⁴ q e))
       e′ : + 4 * (q * q * (q * q)) ≡ δ * δ + + 256 * (+ 243 * (r * r * (r * r) * (r * r * (r * r))))
-      e′ = trans e (cong (λ D → δ * δ + D) (trans (cong (λ p → + 243 * (p * p * (p * p) * (p * p * (p * p)))) hr) (solve (r ∷ []))))
+      e′ = trans e (cong (λ D → δ * δ + D) (trans (cong (+ 243 *_) p⁸) (swap (r * r * (r * r) * (r * r * (r * r))))))
+        where
+        p⁸ : (p * p * (p * p) * (p * p * (p * p))) ≡ + 256 * (r * r * (r * r) * (r * r * (r * r)))
+        p⁸ = trans (cong (λ p → (p * p * (p * p) * (p * p * (p * p)))) hr) (solve (r ∷ []))
+        swap : ∀ D → + 243 * (+ 256 * D) ≡ + 256 * (+ 243 * D)
+        swap D = solve (D ∷ [])
       halve : Even δ ⊎ Odd δ → ⊥
       halve (inj₂ (i , hi)) = no-multiple (+ 4) (+ 1) ((q * q * (q * q)) + - (i * i) + - i + - (+ 64 * (+ 243 * (r * r * (r * r) * (r * r * (r * r))))))
         (odd-delta (r * r * (r * r) * (r * r * (r * r))) e′)
