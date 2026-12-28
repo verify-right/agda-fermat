@@ -54,6 +54,11 @@ coprime-swap {a} {b} = CP.coprime-sym {a} {b}
 coprime-times : ∀ {a b c} → Coprime a b → Coprime a c → Coprime a (b * c)
 coprime-times {a} {b} {c} = CP.coprime-* {a} {b} {c}
 
+-- a coprime factor m of ab divides b
+gauss : ∀ a b m c → Coprime a m → a * b ≡ m * c → Σ ℤ λ q → b ≡ m * q
+gauss a b m c (s , t , e) h = s * c + t * b ,
+  by2 (- b) s (bezout-eq s t a m e) h (solve (a ∷ b ∷ m ∷ c ∷ s ∷ t ∷ []))
+
 coprime-neg : ∀ {u v} → Coprime u v → Coprime (- u) v
 coprime-neg {u} {v} (s , t , e) = bezout (- s) t (- u) v
   (by1 (+ 1) (bezout-eq s t u v e) (solve (u ∷ v ∷ s ∷ t ∷ [])))
