@@ -14,6 +14,7 @@
 --   `three`: 3 divides x, or x is coprime to 3; in the second case
 --       x² ≡ 1 (mod 3) (`square-mod3`).
 --   `euclid-three`: 3 ∣ xy gives 3 ∣ x or 3 ∣ y.
+--   `no-three`: a² + q² = 3m has no solution with a coprime to 3.
 --
 -- A congruence is stated by its quotient, so a contradiction modulo m is an
 -- equation m·k = c refuted by `no-multiple`.
@@ -157,6 +158,10 @@ odd-eighth {x} o = go (odd-fourth o)
        Σ ℤ λ k → x * x * (x * x) * (x * x * (x * x)) ≡ + 32 * k + + 1
   go (k , e) = + 8 * (k * k) + k , trans (square-step {x * x * (x * x)} {k} (+ 16) e) (solve (k ∷ []))
 
+both-even : ∀ {x y} → Coprime x y → Even x → Even y → ⊥
+both-even {x} {y} (s , t , c) (a , ha) (b , hb) = no-multiple (+ 2) (+ 1) (s * a + t * b)
+  (by3 (+ 1) (- s) (- t) (bezout-eq s t x y c) ha hb (solve (x ∷ y ∷ a ∷ b ∷ s ∷ t ∷ [])))
+
 odd-coprime-2 : ∀ {x} → Odd x → Coprime x (+ 2)
 odd-coprime-2 {x} (k , e) = bezout (+ 1) (- k) x (+ 2) (by1 (+ 1) e (solve (x ∷ k ∷ [])))
 
@@ -215,3 +220,16 @@ square-mod3 {x} c = go (x ℤ.%ℕ 3) (x ℤ./ℕ 3) (n%ℕd<d x 3) (a≡a%ℕn+
   go 1 q _ e = + 3 * (q * q) + + 2 * q , by1 (x + (+ 1 + q * + 3)) e (solve (x ∷ q ∷ []))
   go 2 q _ e = + 3 * (q * q) + + 4 * q + + 1 , by1 (x + (+ 2 + q * + 3)) e (solve (x ∷ q ∷ []))
   go (suc (suc (suc _))) q (s≤s (s≤s (s≤s ()))) e
+
+-- a² + q² = 3m forces 3 ∣ a
+no-three : ∀ a q m → Coprime a (+ 3) → a * a + q * q ≡ + 3 * m → ⊥
+no-three a q m ca e = go (square-mod3 {a} ca) (three q)
+  where
+  go : (Σ ℤ λ k → a * a ≡ + 3 * k + + 1) → Multiple3 q ⊎ Coprime q (+ 3) → ⊥
+  go (k , hk) (inj₁ (r , hr)) = no-multiple (+ 3) (+ 1) (m + - k + - (+ 3 * (r * r)))
+    (by3 -[1+ 0 ] (+ 1) (q + + 3 * r) e hk hr (solve (a ∷ q ∷ m ∷ k ∷ r ∷ [])))
+  go (k , hk) (inj₂ cq) = go′ (square-mod3 {q} cq)
+    where
+    go′ : (Σ ℤ λ l → q * q ≡ + 3 * l + + 1) → ⊥
+    go′ (l , hl) = no-multiple (+ 3) (+ 2) (m + - k + - l)
+      (by3 -[1+ 0 ] (+ 1) (+ 1) e hk hl (solve (a ∷ q ∷ m ∷ k ∷ l ∷ [])))

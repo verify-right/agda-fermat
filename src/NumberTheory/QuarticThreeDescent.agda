@@ -37,10 +37,6 @@ private
   4≢0 : + 4 ≢ + 0
   4≢0 ()
 
-  both-even : ∀ {x y} → Coprime x y → Even x → Even y → ⊥
-  both-even {x} {y} (s , t , c) (a , ha) (b , hb) = no-multiple (+ 2) (+ 1) (s * a + t * b)
-    (by3 (+ 1) (- s) (- t) (bezout-eq s t x y c) ha hb (solve (x ∷ y ∷ a ∷ b ∷ s ∷ t ∷ [])))
-
 ------------------------------------------------------------------------
 -- Step 1
 

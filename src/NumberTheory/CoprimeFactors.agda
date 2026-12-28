@@ -9,6 +9,7 @@
 --       −p⁴, −q⁴, and p⁴q⁴ = c⁴.
 --   `three-fourth-powers`: coprime a, b with ab = 3c⁴, c ≠ 0: one factor
 --       is 3s⁴ and the other r⁴, up to a common sign.
+--   `cubes`: coprime factors of a cube are cubes.
 --   `eighth-power`: a coprime to b and ab = ±c⁸ give a = ±d⁸.
 --
 -- The powers come from `Algebra.CoprimePower.coprime-power`: a coprime
@@ -25,7 +26,7 @@ open import Data.Product.Base using (Σ; _×_; _,_)
 open import Data.Sum.Base using (_⊎_; inj₁; inj₂)
 open import Data.Empty using (⊥; ⊥-elim)
 open import Relation.Binary.PropositionalEquality using (_≡_; _≢_; refl; cong; cong₂; sym; trans; subst)
-open import Algebra.CoprimePowerInteger using (gcdZ; cancelZ)
+open import Algebra.CoprimePowerInteger using (gcdZ; cancelZ; integer-coprime-odd-power)
 import Algebra.CoprimePower ZP.+-*-commutativeRing as CP
 open CP using (Coprime)
 open import Data.Integer.Tactic.RingSolver using (solve)
@@ -52,6 +53,30 @@ coprime-swap {a} {b} = CP.coprime-sym {a} {b}
 
 coprime-times : ∀ {a b c} → Coprime a b → Coprime a c → Coprime a (b * c)
 coprime-times {a} {b} {c} = CP.coprime-* {a} {b} {c}
+
+coprime-neg : ∀ {u v} → Coprime u v → Coprime (- u) v
+coprime-neg {u} {v} (s , t , e) = bezout (- s) t (- u) v
+  (by1 (+ 1) (bezout-eq s t u v e) (solve (u ∷ v ∷ s ∷ t ∷ [])))
+
+square-coprime : ∀ {a b} → Coprime a b → Coprime (a * a) (b * b)
+square-coprime {a} {b} c = coprime-swap {b * b} {a * a} (coprime-times {b * b} {a} {a} b²⊥a b²⊥a)
+  where
+  b²⊥a : Coprime (b * b) a
+  b²⊥a = coprime-swap {a} {b * b} (coprime-times {a} {b} {b} c c)
+
+------------------------------------------------------------------------
+-- Coprime factors of a cube are cubes
+
+CubeOf : ℤ → Set
+CubeOf a = Σ ℤ λ d → a ≡ d * (d * d)
+
+cubes : ∀ a b c → Coprime a b → a * b ≡ c * (c * c) → CubeOf a × CubeOf b
+cubes a b c cop e = go (integer-coprime-odd-power a b c 1 cop (trans e (sym (pow3 c))))
+  where
+  pow3 : ∀ x → CP.pow x 3 ≡ x * (x * x)
+  pow3 x = cong (λ w → x * (x * w)) (ZP.*-identityʳ x)
+  go : (Σ ℤ λ d → a ≡ CP.pow d 3) × (Σ ℤ λ d → b ≡ CP.pow d 3) → CubeOf a × CubeOf b
+  go ((d , p) , (f , q)) = (d , trans p (pow3 d)) , (f , trans q (pow3 f))
 
 ------------------------------------------------------------------------
 -- Factors of a power
