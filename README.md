@@ -9,6 +9,7 @@ postulates.
 | `NumberTheory.FermatFour` | `x⁴ + y⁴ ≠ z²` and `x^(4(k+1)) + y^(4(k+1)) ≠ z^(4(k+1))` for nonzero integers; descent on primitive Pythagorean triples |
 | `NumberTheory.FermatThree` | `x³ + y³ ≠ z³` and `x^(3(k+1)) + y^(3(k+1)) ≠ z^(3(k+1))` for nonzero integers; descent in ℤ[ω] |
 | `NumberTheory.FermatNumbers` | `x^n + y^n ≠ z^n` for nonzero integers and n > 0 divisible by 3, 4 or 5 |
+| `NumberTheory.BealSmallSignatures` | `xᵃ + yᵇ ≠ zᶜ` for nonzero integers with x, y coprime and exponents 3, 3, 4 or 3, 4, 4 in any order |
 | `NumberTheory.FermatFive` | `x⁵ + y⁵ ≠ z⁵` and `x^(5(k+1)) + y^(5(k+1)) ≠ z^(5(k+1))` for nonzero integers; descent in ℤ[φ] |
 | `NumberTheory.FermatFiveReduction` | reduction to coprime solutions with 5 ∣ z, from fifth powers modulo 25 |
 | `NumberTheory.GoldenFifthPower`, `GoldenFifthPowerIdentities`, `GoldenDescent`, `GoldenDescentLemmas`, `FirstAdmissibleIdentities` | fifth roots, admissible elements and the descent step in ℤ[φ] |
